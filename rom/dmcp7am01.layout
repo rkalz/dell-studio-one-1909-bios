@@ -1,0 +1,9 @@
+000000:02efff mod_1b
+02f000:05ffff rom_mid_ro
+060000:089fff nvram_tag
+08a000:093fff vga_oprom_ro
+094000:0b2fff mod_0e_06_11
+0b3000:0cffff rom_upper_ro
+0d0000:0dffff nvmm_acpi_ro
+0e0000:0effff escd_dmi
+0f0000:0fffff bootblock

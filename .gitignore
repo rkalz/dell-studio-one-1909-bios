@@ -3,6 +3,11 @@
 SO19-A10.EXE
 rom/851D1P46_ORIG.BIN
 
+# Personal live backups & Service-Tag-merged images
+*BACKUP*.BIN
+*PERSONAL*.BIN
+*.rom
+
 # Compiled build artifacts
 tools/lh5_compress
 __pycache__/

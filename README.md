@@ -99,6 +99,8 @@ Replaced obsolete NetBurst (`0x000Fxx`) and Nehalem (`0x0106A4`) patches with **
 ## Repository Contents & Reproducibility
 
 * [`rom/851D1P46_A11_MOD.BIN`](rom/851D1P46_A11_MOD.BIN) — Patched 1 MB ROM (**A11**, `12/07/2026`)
+* [`rom/dmcp7am01.layout`](rom/dmcp7am01.layout) — `flashrom` region layout (`MX25L8005` 1 MB SPI chip) scoping writes strictly to `mod_1b` (`0x000000:0x02efff`) and `mod_0e_06_11` (`0x094000:0x0b2fff`) so factory NVRAM, `$TAG` (Service Tag), ESCD/DMI, NVMM, and Bootblock stay untouched
+* [`tools/merge_backup.py`](tools/merge_backup.py) — Merges `rom/851D1P46_A11_MOD.BIN` into your live SPI flash backup while preserving your machine's `$TAG` / Service Tag, NVRAM, ESCD, NVMM, and Bootblock
 * [`tools/build_mod_bios.py`](tools/build_mod_bios.py) — End-to-end builder & verifier (extracts stock `851D1P46.BIN` from `SO19-A10.EXE`, patches Modules `0x1B`/`0x11`/`0x06`/`0x0E`, checks all 21 module DWORD checksums, simulates Bootblock microcode lookups, round-trips Setup/CMOS/strings)
 * [`tools/lh5_compress.c`](tools/lh5_compress.c) — C LHA `-lh5-` stream encoder matching AMIBIOS8 slot size limits
 * [`assets/boot_splash_preview.png`](assets/boot_splash_preview.png) — 800×600 PNG preview decoded directly from Module `0x0E` in the final ROM
@@ -124,6 +126,24 @@ python3 tools/build_mod_bios.py
   * Bootblock (`0xF0000..0x100000`) and NVMM (`0xD0000..0xDFFEA`) byte-identical to original `851D1P46.BIN`.
   * Simulated Bootblock microcode loader across 9 representative CPUs (E5300 M0/R0, Q8200, Q9550, Q9650, Q6600, Xeon E5450 C0/E0) — all matched latest revisions.
   * Round-trip Setup parsing confirmed all unlocked menus (`Advanced BIOS Features`, `Advanced Chipset Features`, `Performance Options`, ACPI menus) and intact `Standard CMOS Features` (`SATA0`/`SATA1`/`AHCI Port0`/`AHCI Port1`), plus CMOS defaults (`Frame Buffer Size = 5`, `SATA Mode = 2`, `ACPI Version = 1`, `LAN = 0`, `LAN Boot ROM = 1`) and `A11` / `12/07/2026` strings.
+* **Linux `flashrom` & Service Tag Preservation (`MCP79` / `MX25L8005`):**
+  * **Verified Read-Only:** On a Dell Studio One 1909 (`10de:0aac` NVIDIA MCP79 LPC Bridge), `flashrom v1.6.0 -p internal -r` cleanly detects the **Macronix `MX25L8005/MX25L8006E/MX25L8008E/MX25V8005`** (`1024 kB, SPI`) chip and reads deterministic 1 MB backups without `iomem=relaxed`. *(Note: `-p internal -w` has **not** yet been tested on live hardware; only `-p dummy` layout simulation has been run.)*
+  * **Why Not Flash Raw 1 MB Blindly?** Live chip dumps show machine-specific NVRAM, ESCD/DMI, and factory Dell **`$TAG`** (Service Tag / PPID) live in `0x60000..0x89FFF` and `0xEC000..0xEFFFF`, plus an older factory Bootblock in `0xF0000..0xFFFFF`. Every A11 change lives strictly inside two 4 KB-aligned regions (`0x000000..0x02EFFF` and `0x094000..0x0B2FFF`, `312 KB` total).
+  * **1. Back up twice and verify identical hashes (read-only):**
+    ```bash
+    sudo flashrom -p internal -r backup1.bin
+    sudo flashrom -p internal -r backup2.bin
+    sha256sum backup1.bin backup2.bin
+    ```
+  * **2. Build a Service-Tag-preserving personal 1 MB image (for full-chip / CH341A flashing):**
+    ```bash
+    python3 tools/merge_backup.py backup1.bin 851D1P46_A11_PERSONAL.BIN
+    ```
+  * **3. Layout-scoped `flashrom` write (writes only `mod_1b` + `mod_0e_06_11`, leaving `$TAG`/NVRAM/Bootblock untouched):**
+    ```bash
+    # Untested on live hardware — verify backup1.bin first and keep an external SPI programmer handy!
+    sudo flashrom -p internal -l rom/dmcp7am01.layout -i mod_1b -i mod_0e_06_11 -N -w rom/851D1P46_A11_MOD.BIN
+    ```
 * **Flashing & Recovery Notes:**
   1. **Back up first:** Dump the SPI flash chip externally (e.g., CH341A + SOIC-8 clip) before flashing for guaranteed hardware recovery.
   2. **Flash with your current CPU (`E5300`) installed** before swapping in an LGA771 Xeon (e.g., pre-notched `E5450 SLBBM` with 771→775 adapter).
