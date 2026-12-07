@@ -1,0 +1,9 @@
+# Unmodified stock Dell files (not redistributed)
+851D1P46_ORIG.BIN
+SO19-A10.EXE
+rom/851D1P46_ORIG.BIN
+
+# Compiled build artifacts
+tools/lh5_compress
+__pycache__/
+*.pyc
