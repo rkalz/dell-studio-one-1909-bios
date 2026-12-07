@@ -126,26 +126,41 @@ python3 tools/build_mod_bios.py
   * Bootblock (`0xF0000..0x100000`) and NVMM (`0xD0000..0xDFFEA`) byte-identical to original `851D1P46.BIN`.
   * Simulated Bootblock microcode loader across 9 representative CPUs (E5300 M0/R0, Q8200, Q9550, Q9650, Q6600, Xeon E5450 C0/E0) — all matched latest revisions.
   * Round-trip Setup parsing confirmed all unlocked menus (`Advanced BIOS Features`, `Advanced Chipset Features`, `Performance Options`, ACPI menus) and intact `Standard CMOS Features` (`SATA0`/`SATA1`/`AHCI Port0`/`AHCI Port1`), plus CMOS defaults (`Frame Buffer Size = 5`, `SATA Mode = 2`, `ACPI Version = 1`, `LAN = 0`, `LAN Boot ROM = 1`) and `A11` / `12/07/2026` strings.
-* **Linux `flashrom` & Service Tag Preservation (`MCP79` / `MX25L8005`):**
-  * **Verified Read-Only:** On a Dell Studio One 1909 (`10de:0aac` NVIDIA MCP79 LPC Bridge), `flashrom v1.6.0 -p internal -r` cleanly detects the **Macronix `MX25L8005/MX25L8006E/MX25L8008E/MX25V8005`** (`1024 kB, SPI`) chip and reads deterministic 1 MB backups without `iomem=relaxed`. *(Note: `-p internal -w` has **not** yet been tested on live hardware; only `-p dummy` layout simulation has been run.)*
+* **Linux `flashrom` Hardware Test & Service Tag Preservation (`MCP79` / `MX25L8005`):**
+  * **Verified Live Chip Read & Write/Erase (`flashrom v1.6.0 -p internal`):** On a physical Dell Studio One 1909 (`10de:0aac` NVIDIA MCP79 LPC Bridge + Macronix `MX25L8005` 1024 kB SPI), `flashrom` works cleanly without `iomem=relaxed`:
+    * **Read (`-r`):** Two consecutive 1 MB dumps matched byte-for-byte.
+    * **Write / 4 KB Erase / Verify (`-w` & `-v`):** Tested on the unused 4 KB all-`0xFF` scratch sector `0x5F000..0x5FFFF` (`--flash-contents` + `-l` + `-i` + `-N`) — programmed a test pattern, verified, erased/restored back to `0xFF`, and re-verified cleanly (~3 s per pass, no GPIO write-protect lock).
+    * *(Note: `851D1P46_A11_MOD.BIN` itself has still **NOT** yet been booted/POST-tested on physical hardware.)*
   * **Why Not Flash Raw 1 MB Blindly?** Live chip dumps show machine-specific NVRAM, ESCD/DMI, and factory Dell **`$TAG`** (Service Tag / PPID) live in `0x60000..0x89FFF` and `0xEC000..0xEFFFF`, plus an older factory Bootblock in `0xF0000..0xFFFFF`. Every A11 change lives strictly inside two 4 KB-aligned regions (`0x000000..0x02EFFF` and `0x094000..0x0B2FFF`, `312 KB` total).
-  * **1. Back up twice and verify identical hashes (read-only):**
-    ```bash
-    sudo flashrom -p internal -r backup1.bin
-    sudo flashrom -p internal -r backup2.bin
-    sha256sum backup1.bin backup2.bin
-    ```
-  * **2. Build a Service-Tag-preserving personal 1 MB image (for full-chip / CH341A flashing):**
-    ```bash
-    python3 tools/merge_backup.py backup1.bin 851D1P46_A11_PERSONAL.BIN
-    ```
-  * **3. Layout-scoped `flashrom` write (writes only `mod_1b` + `mod_0e_06_11`, leaving `$TAG`/NVRAM/Bootblock untouched):**
-    ```bash
-    # Untested on live hardware — verify backup1.bin first and keep an external SPI programmer handy!
-    sudo flashrom -p internal -l rom/dmcp7am01.layout -i mod_1b -i mod_0e_06_11 -N -w rom/851D1P46_A11_MOD.BIN
-    ```
+  * **Bootblock Crisis-Recovery Audit (`0xF0000..0x100000`):** Inspection of the live 64 KB Bootblock shows only ~22.8 KB of active code (POST checkpoints `D0..DF` only) with **no USB OHCI/EHCI or ISO-9660 CD-ROM recovery drivers** compiled in (`AMIBOOT ROM` at `0xF004C` is only an unused AMI template string). **`Ctrl+Home` USB/CD crisis recovery is NOT available** on this board — an external SPI programmer (e.g., CH341A + SOIC-8 clip, or Raspberry Pi/Pico) is the only guaranteed recovery path if a flash fails to POST.
+  * **Recommended Backup & Staged Flashing Procedure:**
+    1. **Back up twice and verify identical hashes (read-only):**
+       ```bash
+       sudo flashrom -p internal -r backup1.bin
+       sudo flashrom -p internal -r backup2.bin
+       sha256sum backup1.bin backup2.bin
+       ```
+    2. *(Optional)* **Build a Service-Tag-preserving personal 1 MB image** (for CH341A / full-chip flashing):
+       ```bash
+       python3 tools/merge_backup.py backup1.bin 851D1P46_A11_PERSONAL.BIN
+       ```
+    3. **Stage 1 (Low-risk — zero x86 code changes):** Flash **only** `mod_0e_06_11` (`0x094000:0x0B2FFF`, 124 KB — modern Dell logo, SMBIOS A11/date, 18 CPU microcodes) while keeping stock A10 `mod_1b` untouched:
+       ```bash
+       sudo flashrom -p internal --flash-contents backup1.bin \
+         -l rom/dmcp7am01.layout -i mod_0e_06_11 -N \
+         -w rom/851D1P46_A11_MOD.BIN
+       ```
+       Reboot and confirm the modern Dell logo, SMBIOS `A11` (`12/07/2026`), and updated CPU microcode (`grep microcode /proc/cpuinfo`).
+    4. **Stage 2 (Core BIOS patches — 512 MB VRAM, Setup unlocks, ACPI v2.0):** Once Stage 1 boots cleanly, flash `mod_1b` (`0x000000:0x02EFFF`, 188 KB):
+       ```bash
+       # Verify backup1.bin matches current chip outside mod_0e_06_11, or pass a fresh dump as --flash-contents
+       sudo flashrom -p internal --flash-contents backup1.bin \
+         -l rom/dmcp7am01.layout -i mod_1b -N \
+         -w rom/851D1P46_A11_MOD.BIN
+       ```
+       *(Or flash both `-i mod_1b -i mod_0e_06_11` in one pass with `-l rom/dmcp7am01.layout -N -w rom/851D1P46_A11_MOD.BIN`.)*
 * **Flashing & Recovery Notes:**
-  1. **Back up first:** Dump the SPI flash chip externally (e.g., CH341A + SOIC-8 clip) before flashing for guaranteed hardware recovery.
+  1. **Back up first & keep an external SPI programmer handy:** Because `Ctrl+Home` USB/CD Bootblock recovery is absent, a CH341A + SOIC-8 clip (or Pi/Pico) is required to unbrick if a POST failure occurs.
   2. **Flash with your current CPU (`E5300`) installed** before swapping in an LGA771 Xeon (e.g., pre-notched `E5450 SLBBM` with 771→775 adapter).
-  3. Flash `rom/851D1P46_A11_MOD.BIN` (raw 1 MB binary) via `AFUDOS` / `AFUWIN` or SPI programmer, then load BIOS defaults (`F9` → `F10`) on first boot so the **512 MB VRAM** and **ACPI v2.0** defaults take effect.
+  3. After flashing Stage 2 (`mod_1b`), load BIOS defaults (`F9` → `F10`) on first boot so the **512 MB VRAM** and **ACPI v2.0** defaults take effect.
   4. **Caution with `Performance Options`:** Keep overclock/RAM timing changes conservative on this all-in-one chassis; an unbootable setting requires opening the rear cover to clear CMOS / pull the battery.
