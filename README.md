@@ -144,7 +144,7 @@ python3 tools/build_mod_bios.py
        ```bash
        python3 tools/merge_backup.py backup1.bin 851D1P46_A11_PERSONAL.BIN
        ```
-    3. **Stage 1 (Low-risk — zero x86 code changes):** Flash **only** `mod_0e_06_11` (`0x094000:0x0B2FFF`, 124 KB — modern Dell logo, SMBIOS A11/date, 18 CPU microcodes) while keeping stock A10 `mod_1b` untouched:
+    3. **Stage 1 (Low-risk — zero x86 code changes):** Flash **only** `mod_0e_06_11` (`0x094000:0x0B2FFF`, 124 KB — modern Dell logo, SMBIOS A11/date, 18 CPU microcodes) while keeping stock A10 `mod_1b` untouched. Every AMIBIOS8 module has its own independent header/checksum with unchanged start addresses, so Stage 1 modifies only pure data while validating our custom `lh5_compress` output, `sz32`/`sz16` headers, and checksums on live silicon before touching executable code in `mod_1b`:
        ```bash
        sudo flashrom -p internal --flash-contents backup1.bin \
          -l rom/dmcp7am01.layout -i mod_0e_06_11 -N \
