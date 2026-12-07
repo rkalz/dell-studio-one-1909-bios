@@ -4,6 +4,7 @@
 08a000:093fff vga_oprom_ro
 094000:0b2fff mod_0e_06_11
 0b3000:0cffff rom_upper_ro
-0d0000:0dffff nvmm_acpi_ro
+0d0000:0defff nvmm_acpi_ro
+0df000:0dffff amibiosc_hdr
 0e0000:0effff escd_dmi
 0f0000:0fffff bootblock

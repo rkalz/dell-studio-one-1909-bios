@@ -266,6 +266,28 @@ def walk_amibios8_modules(rom):
     return mods
 
 
+def bootblock_shadow_sum(rom):
+    """Simulate Bootblock 0xF3E20..0xF4022 / 0xF42BD..0xF42E0 Main-BIOS checksum over 0x00000..0xDFFFF."""
+    buf = bytearray(b"\xFF" * 0xE0000)
+    buf[0xDFFE0:0xE0000] = rom[0xDFFE0:0xE0000]
+    o, s = struct.unpack_from("<HH", rom, 0xDFFFC)
+    seen = set()
+    while not (o == 0xFFFF and s == 0xFFFF):
+        lin = (s << 4) + o
+        assert lin not in seen, f"Cycle at {hex(lin)}"
+        seen.add(lin)
+        hdr_pos = lin - 8
+        sz32, _ = struct.unpack_from("<II", rom, hdr_pos)
+        nxt_o, nxt_s, _, _, flg = struct.unpack_from("<HHHBB", rom, lin)
+        copy_len = 20 if (flg & 0x40) else (20 + sz32)
+        buf[hdr_pos : hdr_pos + copy_len] = rom[hdr_pos : hdr_pos + copy_len]
+        o, s = nxt_o, nxt_s
+    hi = struct.unpack_from("<H", rom, 0xDFFE2)[0]
+    lo = struct.unpack_from("<H", rom, 0xDFFF6)[0]
+    assert ((hi << 16) | lo) * 8 == 0xE0000, f"Unexpected AMIBIOSC0800 size fields: hi=0x{hi:04X}, lo=0x{lo:04X}"
+    return dword_sum(buf)
+
+
 def load_selected_microcodes():
     # (filename, [(cpuid, plat_mask)])
     wanted = [
@@ -710,6 +732,16 @@ def main():
     assert dword_sum(rom[0x94C04 : 0x94C04 + 20 + new_0e_sz32]) == 0
     print(f"  [OK] Module 0x0E updated (uncomp={len(mod0e_patched)}B, sz32={new_0e_sz32}, comp_sz={comp0e_sz}, dword_sum=0x00000000)")
 
+    # Step 4d: Update AMIBIOSC0800 Main-BIOS 32-bit DWORD checksum @ 0xDFFF8
+    print("\n[Step 4d] Updating AMIBIOSC0800 Main-BIOS checksum @ 0xDFFF8...")
+    orig_dfff8 = struct.unpack_from("<I", orig_rom, 0xDFFF8)[0]
+    struct.pack_into("<I", rom, 0xDFFF8, 0)
+    shadow_s = bootblock_shadow_sum(rom)
+    new_dfff8 = (-shadow_s) & 0xFFFFFFFF
+    struct.pack_into("<I", rom, 0xDFFF8, new_dfff8)
+    assert bootblock_shadow_sum(rom) == 0
+    print(f"  [OK] Updated AMIBIOSC0800 Main-BIOS checksum @ 0xDFFF8: 0x{orig_dfff8:08X} -> 0x{new_dfff8:08X} (shadow_sum=0x00000000)")
+
     # Step 5: Comprehensive Final Verification
     print("\n[Step 5] Running comprehensive verification...")
     final_rom = bytes(rom)
@@ -724,7 +756,11 @@ def main():
     assert final_rom[0xF0000:0x100000] == orig_rom[0xF0000:0x100000], "Bootblock modified!"
     assert dword_sum(final_rom[0xF0000:0x100000]) == 0
     assert final_rom[0xD0000:0xDFFEA] == orig_rom[0xD0000:0xDFFEA], "NVMM/AMIBIOSC region modified!"
-    print("  [OK] Bootblock (0xF0000..0x100000) and NVMM (0xD0000..0xDFFEA) are 100% untouched")
+    assert final_rom[0xDFFEA:0xDFFF8] == orig_rom[0xDFFEA:0xDFFF8], "AMIBIOSC0800 header modified!"
+    assert final_rom[0xDFFFC:0xE0000] == orig_rom[0xDFFFC:0xE0000], "AMIBIOSC0800 module head modified!"
+    assert bootblock_shadow_sum(orig_rom) == 0, "Original ROM failed Bootblock shadow checksum!"
+    assert bootblock_shadow_sum(final_rom) == 0, "Final ROM failed Bootblock shadow checksum!"
+    print("  [OK] Bootblock (0xF0000..0x100000), NVMM (0xD0000..0xDFFEA), and Bootblock shadow sum (0x00000000) verified")
 
     test_cpus = [
         ("E5300 R0 (0x1067A, Plat 0x01)", 0x01067A, 0x01, 0x0A0B),

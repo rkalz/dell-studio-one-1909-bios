@@ -38,6 +38,28 @@ def walk_amibios8_modules(rom):
     return mods
 
 
+def bootblock_shadow_sum(rom):
+    """Simulate Bootblock 0xF3E20..0xF4022 / 0xF42BD..0xF42E0 Main-BIOS checksum over 0x00000..0xDFFFF."""
+    buf = bytearray(b"\xFF" * 0xE0000)
+    buf[0xDFFE0:0xE0000] = rom[0xDFFE0:0xE0000]
+    o, s = struct.unpack_from("<HH", rom, 0xDFFFC)
+    seen = set()
+    while not (o == 0xFFFF and s == 0xFFFF):
+        lin = (s << 4) + o
+        assert lin not in seen, f"AMIBIOS8 module cycle at {hex(lin)}"
+        seen.add(lin)
+        hdr_pos = lin - 8
+        sz32, _ = struct.unpack_from("<II", rom, hdr_pos)
+        nxt_o, nxt_s, _, _, flg = struct.unpack_from("<HHHBB", rom, lin)
+        copy_len = 20 if (flg & 0x40) else (20 + sz32)
+        buf[hdr_pos : hdr_pos + copy_len] = rom[hdr_pos : hdr_pos + copy_len]
+        o, s = nxt_o, nxt_s
+    hi = struct.unpack_from("<H", rom, 0xDFFE2)[0]
+    lo = struct.unpack_from("<H", rom, 0xDFFF6)[0]
+    assert ((hi << 16) | lo) * 8 == 0xE0000, f"Unexpected AMIBIOSC0800 size fields: hi=0x{hi:04X}, lo=0x{lo:04X}"
+    return dword_sum(buf)
+
+
 def main():
     default_mod = os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -65,15 +87,25 @@ def main():
         merged[start:end] = mod[start:end]
         print(f"Applied {name} (0x{start:06X}..0x{end - 1:06X}, {(end - start) // 1024} KB)")
 
+    orig_dfff8 = struct.unpack_from("<I", backup, 0xDFFF8)[0]
+    struct.pack_into("<I", merged, 0xDFFF8, 0)
+    shadow_s = bootblock_shadow_sum(merged)
+    new_dfff8 = (-shadow_s) & 0xFFFFFFFF
+    struct.pack_into("<I", merged, 0xDFFF8, new_dfff8)
+
     merged_bytes = bytes(merged)
     mods = walk_amibios8_modules(merged_bytes)
     assert len(mods) == 21, f"Expected 21 AMIBIOS8 modules, got {len(mods)}"
     for idx, (_, mid, _, _, dsum) in enumerate(mods):
         assert dsum == 0, f"Module {idx} (0x{mid:02X}) checksum failed: 0x{dsum:08X}"
+    assert bootblock_shadow_sum(merged_bytes) == 0, "Bootblock shadow checksum failed!"
     print(f"[OK] All {len(mods)} AMIBIOS8 modules linked cleanly (dword_sum == 0x00000000)")
+    print(f"[OK] Updated AMIBIOSC0800 Main-BIOS checksum @ 0xDFFF8: 0x{orig_dfff8:08X} -> 0x{new_dfff8:08X} (shadow_sum == 0x00000000)")
 
     assert merged_bytes[0x060000:0x08A000] == backup[0x060000:0x08A000]
     assert merged_bytes[0x0D0000:0x0DFFEA] == backup[0x0D0000:0x0DFFEA]
+    assert merged_bytes[0x0DFFEA:0x0DFFF8] == backup[0x0DFFEA:0x0DFFF8]
+    assert merged_bytes[0x0DFFFC:0x0E0000] == backup[0x0DFFFC:0x0E0000]
     assert merged_bytes[0x0E0000:0x0F0000] == backup[0x0E0000:0x0F0000]
     assert merged_bytes[0x0F0000:0x100000] == backup[0x0F0000:0x100000]
     assert dword_sum(merged_bytes[0x0F0000:0x100000]) == 0

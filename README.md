@@ -7,7 +7,7 @@
 Modded AMIBIOS8 (`080015`) firmware, hardware reverse-engineering findings, and reproducible build tools for the **Dell Studio One 19 (1909)** all-in-one desktop, built from official [Dell BIOS **A10** (`SO19-A10.EXE` / `R286611`)](https://www.dell.com/support/product-details/en-us/product/studio-one-19/drivers?driverid=R286611&driveros=wlh&ld=R286611) (`851D1P46.BIN`, Foxconn `DELL FX09`, NVIDIA MCP79/MCP7A `NVMM 79B2P110`).
 
 * **Download Ready-to-Flash ROM:** [`rom/851D1P46_A11_MOD.BIN`](rom/851D1P46_A11_MOD.BIN) or from [GitHub Releases (`A11`)](https://github.com/rkalz/dell-studio-one-1909-bios/releases/tag/A11)
-* **Final ROM SHA-256 (`851D1P46_A11_MOD.BIN`, 1,048,576 bytes):** `fa8cc8eeb54cfbc46de5f401aaf996c157d103fee4b4750ca5022aae14382a98`
+* **Final ROM SHA-256 (`851D1P46_A11_MOD.BIN`, 1,048,576 bytes):** `94f00031eab4d70eb74fa6c2c56d43bdebdc3338d2565c2c002011653c2b2a23`
 
 ![Modern Dell Boot Splash Preview](assets/boot_splash_preview.png)
 
@@ -34,6 +34,7 @@ Modded AMIBIOS8 (`080015`) firmware, hardware reverse-engineering findings, and 
 ### AMIBIOS8 ROM Structure (`851D1P46.BIN`, 1 MB)
 * **Header / Linked List:** `AMIBIOSC0800` at `0xDFFEA`, module chain head (`off:seg` = `0x9953:0x0014` → `0x99544`) at `0xDFFFC` linking **21 modules**.
 * **Module Header & Checksum Invariant:** Every module has a 20-byte header at `hdr_pos = lin - 8` (`<IIHHHBB4s`: `sz32`, `dword_csum`, `nxt_off`, `nxt_seg`, `sz16`, `mod_id`, `flags`, `extra`). The 32-bit little-endian DWORD sum across `rom[hdr_pos : hdr_pos + 20 + sz32]` must equal `0x00000000`.
+* **Main-BIOS Shadow Checksum (`0xDFFF8`):** In addition to per-module checksums, the Bootblock (`0xF3E20..0xF4022` and `0xF42BD..0xF42E0`) fills an `0xE0000`-byte (`0x00000..0xDFFFF`) RAM shadow buffer with `0xFF`, copies the 32-byte `AMIBIOSC0800` footer (`0xDFFE0..0xE0000`) and each linked module (`[hdr_pos : hdr_pos + 20 + sz32]`, ignoring mutable NVRAM/`$TAG`), and requires the 32-bit DWORD sum of that entire `0xE0000`-byte buffer to equal `0x00000000` via the complement stored at **`0xDFFF8`**.
 * **Bootblock (`0xF0000..0x100000`):** Protected by its own 32-bit DWORD checksum (`== 0`) checked at checkpoint `D2` (`0xF0639`). Kept **100% untouched** for recovery safety.
 * **NVMM (`0xD0000..0xDFFEA`):** Kept **100% untouched**.
 * **CMOS Default Table (`mod1b+0x0EA0`):** Stores factory defaults for CMOS bytes `0x10..0xFF` (`tok_off = 0xEA0 + ((tok & 0xFFF) >> 3) - 0x10`); runtime computes CMOS checksum dynamically.
@@ -99,7 +100,7 @@ Replaced obsolete NetBurst (`0x000Fxx`) and Nehalem (`0x0106A4`) patches with **
 ## Repository Contents & Reproducibility
 
 * [`rom/851D1P46_A11_MOD.BIN`](rom/851D1P46_A11_MOD.BIN) — Patched 1 MB ROM (**A11**, `12/07/2026`)
-* [`rom/dmcp7am01.layout`](rom/dmcp7am01.layout) — `flashrom` region layout (`MX25L8005` 1 MB SPI chip) scoping writes strictly to `mod_1b` (`0x000000:0x02efff`) and `mod_0e_06_11` (`0x094000:0x0b2fff`) so factory NVRAM, `$TAG` (Service Tag), ESCD/DMI, NVMM, and Bootblock stay untouched
+* [`rom/dmcp7am01.layout`](rom/dmcp7am01.layout) — `flashrom` region layout (`MX25L8005` 1 MB SPI chip) scoping writes strictly to `mod_1b` (`0x000000:0x02efff`), `mod_0e_06_11` (`0x094000:0x0b2fff`), and `amibiosc_hdr` (`0x0df000:0x0dffff`) so factory NVRAM, `$TAG` (Service Tag), ESCD/DMI, NVMM, and Bootblock stay untouched
 * [`tools/merge_backup.py`](tools/merge_backup.py) — Merges `rom/851D1P46_A11_MOD.BIN` into your live SPI flash backup while preserving your machine's `$TAG` / Service Tag, NVRAM, ESCD, NVMM, and Bootblock
 * [`tools/build_mod_bios.py`](tools/build_mod_bios.py) — End-to-end builder & verifier (extracts stock `851D1P46.BIN` from `SO19-A10.EXE`, patches Modules `0x1B`/`0x11`/`0x06`/`0x0E`, checks all 21 module DWORD checksums, simulates Bootblock microcode lookups, round-trips Setup/CMOS/strings)
 * [`tools/lh5_compress.c`](tools/lh5_compress.c) — C LHA `-lh5-` stream encoder matching AMIBIOS8 slot size limits
@@ -114,7 +115,7 @@ python3 tools/build_mod_bios.py
 
 ### Reference Hashes
 * Stock `851D1P46.BIN` (A10, 1,048,576 bytes, not redistributed): `a71cf493b94b91391d45624de67f92072ba0dcbe0900cad0e6e41c2e693d95c7`
-* Modded `851D1P46_A11_MOD.BIN` (A11, 1,048,576 bytes): `fa8cc8eeb54cfbc46de5f401aaf996c157d103fee4b4750ca5022aae14382a98`
+* Modded `851D1P46_A11_MOD.BIN` (A11, 1,048,576 bytes): `94f00031eab4d70eb74fa6c2c56d43bdebdc3338d2565c2c002011653c2b2a23`
 
 ---
 
@@ -131,36 +132,35 @@ python3 tools/build_mod_bios.py
     * **Read (`-r`):** Two consecutive 1 MB dumps matched byte-for-byte.
     * **Write / 4 KB Erase / Verify (`-w` & `-v`):** Tested on the unused 4 KB all-`0xFF` scratch sector `0x5F000..0x5FFFF` (`--flash-contents` + `-l` + `-i` + `-N`) — programmed a test pattern, verified, erased/restored back to `0xFF`, and re-verified cleanly (~3 s per pass, no GPIO write-protect lock).
     * *(Note: `851D1P46_A11_MOD.BIN` itself has still **NOT** yet been booted/POST-tested on physical hardware.)*
-  * **Why Not Flash Raw 1 MB Blindly?** Live chip dumps show machine-specific NVRAM, ESCD/DMI, and factory Dell **`$TAG`** (Service Tag / PPID) live in `0x60000..0x89FFF` and `0xEC000..0xEFFFF`, plus an older factory Bootblock in `0xF0000..0xFFFFF`. Every A11 change lives strictly inside two 4 KB-aligned regions (`0x000000..0x02EFFF` and `0x094000..0x0B2FFF`, `312 KB` total).
-  * **Bootblock Crisis-Recovery Audit (`0xF0000..0x100000`):** Inspection of the live 64 KB Bootblock shows only ~22.8 KB of active code (POST checkpoints `D0..DF` only) with **no USB OHCI/EHCI or ISO-9660 CD-ROM recovery drivers** compiled in (`AMIBOOT ROM` at `0xF004C` is only an unused AMI template string). **`Ctrl+Home` USB/CD crisis recovery is NOT available** on this board — an external SPI programmer (e.g., CH341A + SOIC-8 clip, or Raspberry Pi/Pico) is the only guaranteed recovery path if a flash fails to POST.
-  * **Recommended Backup & Staged Flashing Procedure:**
+  * **Why Not Flash Raw 1 MB Blindly or Mix A10/A11 Regions?**
+    * Live chip dumps show machine-specific NVRAM, ESCD/DMI, and factory Dell **`$TAG`** (Service Tag / PPID) live in `0x60000..0x89FFF` and `0xEC000..0xEFFFF`, plus an older factory Bootblock in `0xF0000..0xFFFFF`. Every A11 change lives strictly inside three 4 KB-aligned regions (`mod_1b` at `0x000000..0x02EFFF`, `mod_0e_06_11` at `0x094000..0x0B2FFF`, and `amibiosc_hdr` at `0x0DF000..0x0DFFFF` for the `0xDFFF8` checksum).
+    * **Do NOT mix A10 `mod_1b` with A11 `mod_0e_06_11`** (or flash without `amibiosc_hdr`): shrinking compressed modules changes the number of `0xFFFFFFFF` gap DWORDs in the `0x00000..0xDFFFF` shadow buffer, so unless `0xDFFF8` matches the exact combination of modules on the chip, the Bootblock shadow checksum check (`0xF3E20..0xF4022`) fails and halts at POST `D7` with a black screen and blinking orange power LED.
+  * **Bootblock Crisis-Recovery Audit (`0xF0000..0x100000`):** Inspection of the live 64 KB Bootblock shows only ~22.8 KB of active code (POST checkpoints `D0..DF` only) with **no USB OHCI/EHCI or ISO-9660 CD-ROM recovery drivers** compiled in (`AMIBOOT ROM` at `0xF004C` is only an unused AMI template string). **`Ctrl+Home` USB/CD crisis recovery is NOT available** on this board — an external SPI programmer (e.g., 3.3V-safe CH341A + SOIC-8 clip, or Raspberry Pi/Pico) is the only guaranteed recovery path if a flash fails to POST.
+  * **Recommended Backup & Flashing Procedures:**
     1. **Back up twice and verify identical hashes (read-only):**
        ```bash
-       sudo flashrom -p internal -r backup1.bin
+       sudo flashrom -p internal -r backup1.bin   # or -p ch341a_spi if using external programmer
        sudo flashrom -p internal -r backup2.bin
        sha256sum backup1.bin backup2.bin
        ```
-    2. *(Optional)* **Build a Service-Tag-preserving personal 1 MB image** (for CH341A / full-chip flashing):
+    2. **Option A — Full-chip write with an external SPI programmer (recommended):**
+       Build a Service-Tag-preserving personal 1 MB image (which also recalculates `0xDFFF8` for your backup) and flash the full chip:
        ```bash
        python3 tools/merge_backup.py backup1.bin 851D1P46_A11_PERSONAL.BIN
+       sudo flashrom -p ch341a_spi -w 851D1P46_A11_PERSONAL.BIN
        ```
-    3. **Stage 1 (Low-risk — zero x86 code changes):** Flash **only** `mod_0e_06_11` (`0x094000:0x0B2FFF`, 124 KB — modern Dell logo, SMBIOS A11/date, 18 CPU microcodes) while keeping stock A10 `mod_1b` untouched. Every AMIBIOS8 module has its own independent header/checksum with unchanged start addresses, so Stage 1 modifies only pure data while validating our custom `lh5_compress` output, `sz32`/`sz16` headers, and checksums on live silicon before touching executable code in `mod_1b`:
+       To restore stock A10 at any time:
+       ```bash
+       sudo flashrom -p ch341a_spi -w backup1.bin
+       ```
+    3. **Option B — Single-pass internal `flashrom` write (all 3 regions together):**
        ```bash
        sudo flashrom -p internal --flash-contents backup1.bin \
-         -l rom/dmcp7am01.layout -i mod_0e_06_11 -N \
+         -l rom/dmcp7am01.layout -i mod_1b -i mod_0e_06_11 -i amibiosc_hdr -N \
          -w rom/851D1P46_A11_MOD.BIN
        ```
-       Reboot and confirm the modern Dell logo, SMBIOS `A11` (`12/07/2026`), and updated CPU microcode (`grep microcode /proc/cpuinfo`).
-    4. **Stage 2 (Core BIOS patches — 512 MB VRAM, Setup unlocks, ACPI v2.0):** Once Stage 1 boots cleanly, flash `mod_1b` (`0x000000:0x02EFFF`, 188 KB):
-       ```bash
-       # Verify backup1.bin matches current chip outside mod_0e_06_11, or pass a fresh dump as --flash-contents
-       sudo flashrom -p internal --flash-contents backup1.bin \
-         -l rom/dmcp7am01.layout -i mod_1b -N \
-         -w rom/851D1P46_A11_MOD.BIN
-       ```
-       *(Or flash both `-i mod_1b -i mod_0e_06_11` in one pass with `-l rom/dmcp7am01.layout -N -w rom/851D1P46_A11_MOD.BIN`.)*
 * **Flashing & Recovery Notes:**
-  1. **Back up first & keep an external SPI programmer handy:** Because `Ctrl+Home` USB/CD Bootblock recovery is absent, a CH341A + SOIC-8 clip (or Pi/Pico) is required to unbrick if a POST failure occurs.
+  1. **Back up first & keep an external SPI programmer handy:** Because `Ctrl+Home` USB/CD Bootblock recovery is absent, a 3.3V-safe CH341A + SOIC-8 clip (or Pi/Pico) is required to unbrick if a POST failure occurs.
   2. **Flash with your current CPU (`E5300`) installed** before swapping in an LGA771 Xeon (e.g., pre-notched `E5450 SLBBM` with 771→775 adapter).
-  3. After flashing Stage 2 (`mod_1b`), load BIOS defaults (`F9` → `F10`) on first boot so the **512 MB VRAM** and **ACPI v2.0** defaults take effect.
+  3. After flashing A11, load BIOS defaults (`F9` → `F10`) on first boot so the **512 MB VRAM** and **ACPI v2.0** defaults take effect.
   4. **Caution with `Performance Options`:** Keep overclock/RAM timing changes conservative on this all-in-one chassis; an unbootable setting requires opening the rear cover to clear CMOS / pull the battery.
