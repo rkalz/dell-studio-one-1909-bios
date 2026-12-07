@@ -1,6 +1,10 @@
 # Dell Studio One 19 (Model 1909 / `DMCP7AM01`) — Custom BIOS **A11** (`12/07/2026`)
 
-Modded AMIBIOS8 (`080015`) firmware, hardware reverse-engineering findings, and reproducible build tools for the **Dell Studio One 19 (1909)** all-in-one desktop, built from official Dell BIOS **A10** (`SO19-A10.EXE` / `851D1P46.BIN`, Foxconn `DELL FX09`, NVIDIA MCP79/MCP7A `NVMM 79B2P110`).
+> [!CAUTION]
+> **UNTESTED ON REAL HARDWARE — FLASH AT YOUR OWN RISK.**
+> This modded BIOS has passed static, round-trip LH5/`7z`, AMIBIOS8 checksum, Setup bytecode, PCX, and Bootblock microcode-loader verification, but **has NOT yet been flashed or booted on a physical Dell Studio One 1909**. A bad BIOS flash can brick the motherboard. **Do not flash without first backing up your stock SPI flash chip with an external hardware programmer (e.g., CH341A + SOIC-8 clip).**
+
+Modded AMIBIOS8 (`080015`) firmware, hardware reverse-engineering findings, and reproducible build tools for the **Dell Studio One 19 (1909)** all-in-one desktop, built from official [Dell BIOS **A10** (`SO19-A10.EXE` / `R286611`)](https://www.dell.com/support/product-details/en-us/product/studio-one-19/drivers?driverid=R286611&driveros=wlh&ld=R286611) (`851D1P46.BIN`, Foxconn `DELL FX09`, NVIDIA MCP79/MCP7A `NVMM 79B2P110`).
 
 * **Download Ready-to-Flash ROM:** [`rom/851D1P46_A11_MOD.BIN`](rom/851D1P46_A11_MOD.BIN) or from [GitHub Releases (`A11`)](https://github.com/rkalz/dell-studio-one-1909-bios/releases/tag/A11)
 * **Final ROM SHA-256 (`851D1P46_A11_MOD.BIN`, 1,048,576 bytes):** `fa8cc8eeb54cfbc46de5f401aaf996c157d103fee4b4750ca5022aae14382a98`
@@ -99,7 +103,7 @@ Replaced obsolete NetBurst (`0x000Fxx`) and Nehalem (`0x0106A4`) patches with **
 * [`tools/lh5_compress.c`](tools/lh5_compress.c) — C LHA `-lh5-` stream encoder matching AMIBIOS8 slot size limits
 * [`assets/boot_splash_preview.png`](assets/boot_splash_preview.png) — 800×600 PNG preview decoded directly from Module `0x0E` in the final ROM
 
-To rebuild locally on Linux (`gcc`, `7z`, `objdump`, `python3` with `pycairo` and `Pillow`, and `/lib/firmware/intel-ucode`) with `SO19-A10.EXE` in the repo root:
+To rebuild locally on Linux (`gcc`, `7z`, `objdump`, `python3` with `pycairo` and `Pillow`, and `/lib/firmware/intel-ucode`), download [`SO19-A10.EXE` (`R286611`) from Dell](https://www.dell.com/support/product-details/en-us/product/studio-one-19/drivers?driverid=R286611&driveros=wlh&ld=R286611), place it in the repo root, and run:
 ```bash
 gcc -O2 -o tools/lh5_compress tools/lh5_compress.c
 python3 tools/build_mod_bios.py
