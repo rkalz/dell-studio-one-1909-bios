@@ -1,12 +1,15 @@
 # Dell Studio One 19 (Model 1909 / `DMCP7AM01`) — Custom BIOS **A11** (`12/07/2026`)
 
 > [!CAUTION]
-> **UNTESTED ON REAL HARDWARE — FLASH AT YOUR OWN RISK.**
-> This modded BIOS has passed static, round-trip LH5/`7z`, AMIBIOS8 checksum, Setup bytecode, PCX, and Bootblock microcode-loader verification, but **has NOT yet been flashed or booted on a physical Dell Studio One 1909**. A bad BIOS flash can brick the motherboard. **Do not flash without first backing up your stock SPI flash chip with an external hardware programmer (e.g., CH341A + SOIC-8 clip).**
+> **LIMITED TESTING — FLASH AT YOUR OWN RISK.**
+> Tested on **one** machine (Dell Studio One 1909, E8400, stock A10 beforehand). The current ROM (`94f00031…`) POSTs and boots Linux there, SMBIOS reports `A11` / `12/07/2026`, and the CPU loads the new microcode (`0xa0b`). Other features (512 MB frame buffer, unlocked Setup menus, ACPI v2.0 default, new splash) are patched and statically verified but have not been independently confirmed, and the LGA771 Xeon path is untested.
+>
+> **An earlier build of this ROM bricked the board** (black screen, blinking orange LED) because the Bootblock's Main-BIOS shadow checksum at `0xDFFF8` was not updated; fixed in commit `92388b9`. Do not use the old `fa8cc8ee…` ROM, or any A10/A11 module mix without `amibiosc_hdr`.
+> There is no USB/CD crisis recovery on this board, so **have an external SPI programmer (3.3V-safe CH341A + SOIC-8 clip, or Pi/Pico) ready and back up your chip first.**
 
 Modded AMIBIOS8 (`080015`) firmware, hardware reverse-engineering findings, and reproducible build tools for the **Dell Studio One 19 (1909)** all-in-one desktop, built from official [Dell BIOS **A10** (`SO19-A10.EXE` / `R286611`)](https://www.dell.com/support/product-details/en-us/product/studio-one-19/drivers?driverid=R286611&driveros=wlh&ld=R286611) (`851D1P46.BIN`, Foxconn `DELL FX09`, NVIDIA MCP79/MCP7A `NVMM 79B2P110`).
 
-* **Download Ready-to-Flash ROM:** [`rom/851D1P46_A11_MOD.BIN`](rom/851D1P46_A11_MOD.BIN) or from [GitHub Releases (`A11`)](https://github.com/rkalz/dell-studio-one-1909-bios/releases/tag/A11)
+* **Download Ready-to-Flash ROM:** [`rom/851D1P46_A11_MOD.BIN`](rom/851D1P46_A11_MOD.BIN) or from [GitHub Releases (`A11-rev2`)](https://github.com/rkalz/dell-studio-one-1909-bios/releases/tag/A11-rev2)
 * **Final ROM SHA-256 (`851D1P46_A11_MOD.BIN`, 1,048,576 bytes):** `94f00031eab4d70eb74fa6c2c56d43bdebdc3338d2565c2c002011653c2b2a23`
 
 ![Modern Dell Boot Splash Preview](assets/boot_splash_preview.png)
